@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天吃什麼？ - 互動午餐決策轉盤</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Canvas Confetti 彩帶特效 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* 轉盤指標動畫 */
+        @keyframes pulse-pointer {
+            0%, 100% { transform: translateX(-50%) scale(1); }
+            50% { transform: translateX(-50%) scale(1.1); }
+        }
+        .active-pointer {
+            animation: pulse-pointer 0.3s ease-in-out infinite;
+        }
+        /* 滾動條樣式優化 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between text-slate-800 relative">
+
+    <!-- Toast 提示通知元件 -->
+    <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- 導覽列 -->
+    <header class="bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md py-4 px-6">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-black tracking-wider flex items-center gap-2">
+                <i class="fa-solid fa-utensils"></i> 今天吃什麼？ <span class="text-xs bg-white text-orange-600 font-bold px-2 py-0.5 rounded-full">午餐決策轉盤</span>
+            </h1>
+            <p class="text-sm opacity-90 hidden md:block">解決選擇障礙的終極神器！</p>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- 左側：控制面板 -->
+        <section class="lg:col-span-5 bg-white rounded-2xl shadow-xl p-6 border border-slate-100 flex flex-col h-[calc(100vh-180px)] min-h-[550px]">
+            <h2 class="text-xl font-bold border-b pb-3 mb-4 flex items-center gap-2 text-slate-700">
+                <i class="fa-solid fa-list-check text-orange-500"></i> 午餐候選名單
+            </h2>
+
+            <!-- 新增選項表單 -->
+            <form id="add-option-form" class="mb-4">
+                <div class="flex gap-2">
+                    <input 
+                        type="text" 
+                        id="new-option-input" 
+                        placeholder="輸入想吃的午餐（如：牛肉麵）" 
+                        maxlength="15"
+                        class="flex-grow px-4 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent text-sm transition-all"
+                        required
+                    >
+                    <button 
+                        type="submit" 
+                        class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded-xl transition-colors duration-200 flex items-center gap-1 shrink-0"
+                    >
+                        <i class="fa-solid fa-plus"></i> 新增
+                    </button>
+                </div>
+            </form>
+
+            <!-- 選項列表容器 -->
+            <div class="flex-grow overflow-y-auto pr-1 space-y-2 mb-4" id="options-list-container">
+                <!-- 這裡會由 JS 動態生成選項 -->
+            </div>
+
+            <!-- JSON 儲存與匯入備份操作 -->
+            <div class="pt-4 border-t border-slate-100">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="text-xs text-slate-500 font-bold flex items-center gap-1">
+                        <i class="fa-solid fa-floppy-disk text-slate-400"></i> 名單存檔管理：
+                    </span>
+                    <button id="btn-reset-weights" class="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors">
+                        <i class="fa-solid fa-rotate-left"></i> 重設所有權重為 1
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- 匯出 JSON -->
+                    <button id="btn-export-json" class="text-xs bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 py-3 px-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-all font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-export text-amber-500"></i> 匯出名單 (JSON)
+                    </button>
+                    <!-- 匯入 JSON (觸發隱藏的 input) -->
+                    <button id="btn-import-trigger" class="text-xs bg-slate-50 hover:bg-orange-50 text-slate-600 hover:text-orange-700 py-3 px-2 rounded-xl border border-slate-200 hover:border-orange-300 transition-all font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-import text-orange-500"></i> 匯入名單 (JSON)
+                    </button>
+                    <input type="file" id="import-json-file" accept=".json" class="hidden">
+                </div>
+            </div>
+        </section>
+
+        <!-- 右側：轉盤展示區 -->
+        <section class="lg:col-span-7 bg-white rounded-2xl shadow-xl p-6 border border-slate-100 flex flex-col justify-between items-center relative overflow-hidden">
+            
+            <!-- 頂部狀態列 -->
+            <div class="w-full text-center mb-4">
+                <h2 class="text-xl font-bold text-slate-700">幸運大轉盤</h2>
+                <p class="text-xs text-slate-400 mt-1">圓餅圖扇形會依照加權權重自動等比例調整大小</p>
+            </div>
+
+            <!-- 轉盤核心容器 -->
+            <div class="relative w-full max-w-[340px] xs:max-w-[380px] md:max-w-[420px] aspect-square flex items-center justify-center my-auto">
+                <!-- 指針 (位於正上方 12 點鐘方向) -->
+                <div 
+                    id="wheel-pointer" 
+                    class="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-2 z-20 w-8 h-10 filter drop-shadow-md transition-transform"
+                >
+                    <svg viewBox="0 0 100 120" class="w-full h-full">
+                        <polygon points="50,120 15,30 85,30" fill="#ef4444" stroke="#f59e0b" stroke-width="8" stroke-linejoin="round"/>
+                        <circle cx="50" cy="35" r="18" fill="#f59e0b" />
+                    </svg>
+                </div>
+
+                <!-- 畫布 (Canvas) -->
+                <canvas 
+                    id="wheel-canvas" 
+                    width="600" 
+                    height="600" 
+                    class="w-full h-full rounded-full border-8 border-slate-800 shadow-2xl bg-white z-10"
+                ></canvas>
+
+                <!-- 轉盤中心按鈕 -->
+                <button 
+                    id="spin-center-btn"
+                    class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-16 h-16 md:w-20 md:h-20 rounded-full bg-slate-800 hover:bg-slate-700 text-white font-black text-sm md:text-base flex flex-col items-center justify-center border-4 border-white shadow-lg transition-transform hover:scale-105 active:scale-95 group"
+                >
+                    <span>GO!</span>
+                    <span class="text-[9px] font-normal text-amber-400 group-hover:animate-bounce">旋轉</span>
+                </button>
+            </div>
+
+            <!-- 底部動作控制區 -->
+            <div class="w-full mt-6 flex flex-col sm:flex-row gap-4 justify-center items-center">
+                <button 
+                    id="spin-btn" 
+                    class="w-full sm:w-auto px-10 py-4 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-lg rounded-2xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 flex items-center justify-center gap-2"
+                >
+                    <i id="spin-btn-icon" class="fa-solid fa-sync"></i>
+                    <span>開始旋轉決定！</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="bg-slate-800 text-slate-400 py-3 text-center text-xs border-t border-slate-700">
+        <p>© 2026 今天吃什麼？ | 解決全人類選擇困難症的午餐決策轉盤</p>
+    </footer>
+
+    <!-- 結果彈出式視窗 (Custom Modal) -->
+    <div id="result-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 transition-all duration-300">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full mx-4 shadow-2xl border border-slate-100 transform scale-90 transition-all duration-300" id="result-modal-content">
+            <div class="text-center">
+                <div class="w-20 h-20 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl animate-bounce">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <p class="text-sm text-slate-500 font-medium tracking-wider uppercase">今天中午就決定吃這個了！</p>
+                <h3 id="result-title" class="text-3xl font-black text-slate-800 my-4 tracking-wide break-words px-2"></h3>
+                
+                <div class="p-4 bg-amber-50 rounded-2xl mb-6 text-left">
+                    <div class="flex justify-between text-xs text-amber-800 mb-1">
+                        <span>選中率：</span>
+                        <span id="result-probability" class="font-bold">0%</span>
+                    </div>
+                    <div class="flex justify-between text-xs text-amber-800">
+                        <span>設定權重：</span>
+                        <span id="result-weight" class="font-bold">1</span>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button id="modal-close-btn" class="flex-grow py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl transition-colors">
+                        好吧
+                    </button>
+                    <button id="modal-retry-btn" class="flex-grow py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold rounded-xl transition-all shadow-md">
+                        再轉一次
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 聲音效果 (使用 Web Audio API) -->
+    <script>
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+            playTick() {
+                this.init();
+                if (!this.ctx) return;
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(800, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(150, this.ctx.currentTime + 0.04);
+                
+                gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.04);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.05);
+            }
+            playSuccess() {
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.08);
+                    
+                    gain.gain.setValueAtTime(0.08, this.ctx.currentTime + idx * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.08 + 0.4);
+                    
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    
+                    osc.start(this.ctx.currentTime + idx * 0.08);
+                    osc.stop(this.ctx.currentTime + idx * 0.08 + 0.5);
+                });
+            }
+        }
+
+        const sound = new SoundEffects();
+    </script>
+
+    <!-- 轉盤與應用程式主邏輯 -->
+    <script>
+        // 1. 狀態資料定義
+        let options = [
+            { id: '1', name: '便當店', weight: 1 },
+            { id: '2', name: '滷肉飯', weight: 1 },
+            { id: '3', name: '牛肉麵', weight: 1 },
+            { id: '4', name: '便利商店', weight: 1 },
+            { id: '5', name: '健康餐盒', weight: 1 },
+            { id: '6', name: '義大利麵', weight: 1 }
+        ];
+
+        // 轉盤美觀色彩調色盤
+        const colors = [
+            '#F87171', '#FB923C', '#FBBF24', '#34D399', 
+            '#60A5FA', '#818CF8', '#A78BFA', '#F472B6',
+            '#10B981', '#3B82F6', '#8B5CF6', '#EC4899'
+        ];
+
+        // 2. DOM 元素獲取
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+        const optionsListContainer = document.getElementById('options-list-container');
+        const addForm = document.getElementById('add-option-form');
+        const newOptionInput = document.getElementById('new-option-input');
+        const btnResetWeights = document.getElementById('btn-reset-weights');
+        const spinBtn = document.getElementById('spin-btn');
+        const spinCenterBtn = document.getElementById('spin-center-btn');
+        const pointer = document.getElementById('wheel-pointer');
+        const spinBtnIcon = document.getElementById('spin-btn-icon');
+
+        // Modal 元素
+        const resultModal = document.getElementById('result-modal');
+        const resultModalContent = document.getElementById('result-modal-content');
+        const resultTitle = document.getElementById('result-title');
+        const resultProbability = document.getElementById('result-probability');
+        const resultWeight = document.getElementById('result-weight');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        const modalRetryBtn = document.getElementById('modal-retry-btn');
+
+        // JSON 匯出匯入按鈕與輸入框
+        const btnExportJson = document.getElementById('btn-export-json');
+        const btnImportTrigger = document.getElementById('btn-import-trigger');
+        const fileInput = document.getElementById('import-json-file');
+
+        // 3. 轉盤旋轉物理狀態
+        let currentAngle = 0; // 當前累積旋轉弧度 (以0點方向為基礎基準)
+        let isSpinning = false;
+        let spinSpeed = 0;
+        const friction = 0.985; // 減速摩擦力 (越接近 1 轉越久)
+        let animationId = null;
+        let lastSectionIndex = -1; // 用於音效碰撞偵測
+
+        // 4. 初始化與渲染
+        function initApp() {
+            renderOptionsList();
+            drawWheel();
+            
+            // 監聽視窗大小改變
+            window.addEventListener('resize', () => {
+                drawWheel();
+            });
+        }
+
+        // 漂亮的 Toast 動態彈出提示元件
+        function alertToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `px-5 py-3 rounded-2xl shadow-xl font-bold text-sm text-white transform transition-all duration-300 translate-y-[-20px] opacity-0 flex items-center gap-2 pointer-events-auto border border-white/10`;
+            
+            let bgClass = 'bg-slate-800';
+            let icon = '<i class="fa-solid fa-circle-info"></i>';
+            if (type === 'success') {
+                bgClass = 'bg-gradient-to-r from-emerald-500 to-teal-600';
+                icon = '<i class="fa-solid fa-circle-check"></i>';
+            } else if (type === 'error') {
+                bgClass = 'bg-gradient-to-r from-rose-500 to-red-600';
+                icon = '<i class="fa-solid fa-circle-exclamation"></i>';
+            } else if (type === 'warning') {
+                bgClass = 'bg-gradient-to-r from-amber-500 to-orange-500';
+                icon = '<i class="fa-solid fa-triangle-exclamation"></i>';
+            }
+            
+            toast.className += ` ${bgClass}`;
+            toast.innerHTML = `${icon} <span>${message}</span>`;
+            
+            container.appendChild(toast);
+            
+            // 動態滑入
+            setTimeout(() => {
+                toast.classList.remove('translate-y-[-20px]', 'opacity-0');
+            }, 10);
+            
+            // 2.5 秒後消失
+            setTimeout(() => {
+                toast.classList.add('translate-y-[-20px]', 'opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 2500);
+        }
+
+        // 渲染左側名單
+        function renderOptionsList() {
+            optionsListContainer.innerHTML = '';
+            
+            if (options.length === 0) {
+                optionsListContainer.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-slate-400 py-12">
+                        <i class="fa-solid fa-folder-open text-4xl mb-2"></i>
+                        <p class="text-sm">目前名單是空的，手動新增或從下方匯入吧！</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const totalWeight = options.reduce((sum, opt) => sum + opt.weight, 0);
+
+            options.forEach((opt, idx) => {
+                const percentage = totalWeight > 0 ? ((opt.weight / totalWeight) * 100).toFixed(0) : 0;
+                const optionEl = document.createElement('div');
+                optionEl.className = "flex items-center justify-between bg-slate-50 hover:bg-slate-100/80 p-3 rounded-xl border border-slate-200 transition-all shadow-sm group";
+                optionEl.innerHTML = `
+                    <div class="flex items-center gap-2 min-w-0 flex-grow pr-2">
+                        <span class="w-4 h-4 rounded-full shrink-0" style="background-color: ${colors[idx % colors.length]}"></span>
+                        <span class="font-semibold text-sm text-slate-700 truncate">${opt.name}</span>
+                        <span class="text-[10px] bg-slate-200 text-slate-500 font-bold px-1.5 py-0.5 rounded-md shrink-0">${percentage}%</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <!-- 減少權重 -->
+                        <button onclick="changeWeight('${opt.id}', -1)" class="w-7 h-7 flex items-center justify-center bg-white text-slate-600 hover:text-orange-600 border border-slate-200 hover:border-orange-300 rounded-lg active:scale-95 transition-all shadow-sm">
+                            <i class="fa-solid fa-minus text-xs"></i>
+                        </button>
+                        <!-- 當前權重數值 -->
+                        <span class="w-6 text-center font-extrabold text-sm text-slate-800">${opt.weight}</span>
+                        <!-- 增加權重 (+1) -->
+                        <button onclick="changeWeight('${opt.id}', 1)" class="w-7 h-7 flex items-center justify-center bg-orange-500 text-white hover:bg-orange-600 rounded-lg active:scale-95 transition-all shadow-sm">
+                            <i class="fa-solid fa-plus text-xs"></i>
+                        </button>
+                        <!-- 刪除按鈕 -->
+                        <button onclick="removeOption('${opt.id}')" class="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-red-500 rounded-lg active:scale-95 transition-all ml-1 opacity-80 hover:opacity-100">
+                            <i class="fa-solid fa-trash-can text-sm"></i>
+                        </button>
+                    </div>
+                `;
+                optionsListContainer.appendChild(optionEl);
+            });
+        }
+
+        // 5. 繪製圓餅圖轉盤 (繪製核心)
+        function drawWheel() {
+            const size = canvas.width;
+            const cx = size / 2;
+            const cy = size / 2;
+            const radius = size / 2 - 16; // 留白給邊框和陰影
+
+            ctx.clearRect(0, 0, size, size);
+
+            if (options.length === 0) {
+                // 如果沒有資料，畫一個預設的灰色空圓
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fill();
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.stroke();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = 'bold 24px Noto Sans TC';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('請先在左邊新增項目！', cx, cy);
+                return;
+            }
+
+            const totalWeight = options.reduce((sum, opt) => sum + opt.weight, 0);
+            let startAngle = currentAngle;
+
+            options.forEach((opt, idx) => {
+                const angleSpan = (opt.weight / totalWeight) * (Math.PI * 2);
+                const endAngle = startAngle + angleSpan;
+
+                // 2) 繪製扇形
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, radius, startAngle, endAngle);
+                ctx.closePath();
+
+                ctx.fillStyle = colors[idx % colors.length];
+                ctx.fill();
+
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // 3) 繪製文字 (將文字放在扇形中間)
+                ctx.save();
+                const textAngle = startAngle + (angleSpan / 2);
+                ctx.translate(cx, cy);
+                ctx.rotate(textAngle);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '900 20px Noto Sans TC';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 1;
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+
+                const textX = radius - 30;
+                
+                let text = opt.name;
+                if (text.length > 7) {
+                    text = text.substring(0, 6) + '...';
+                }
+                ctx.fillText(text, textX, 0);
+                ctx.restore();
+
+                startAngle = endAngle;
+            });
+
+            // 4) 繪製轉盤外框裝飾
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#1e293b'; 
+            ctx.stroke();
+
+            // 5) 繪製外框的裝飾圓點
+            for (let d = 0; d < 360; d += 30) {
+                const dotRad = (d * Math.PI) / 180;
+                const dotX = cx + Math.cos(dotRad) * (radius - 4);
+                const dotY = cy + Math.sin(dotRad) * (radius - 4);
+                
+                ctx.beginPath();
+                ctx.arc(dotX, dotY, 4, 0, Math.PI * 2);
+                ctx.fillStyle = d % 60 === 0 ? '#fbbf24' : '#ffffff';
+                ctx.fill();
+            }
+        }
+
+        // 6. 名單的操作函數
+        function changeWeight(id, change) {
+            const item = options.find(opt => opt.id === id);
+            if (item) {
+                item.weight = Math.max(1, item.weight + change);
+                renderOptionsList();
+                drawWheel();
+            }
+        }
+
+        function removeOption(id) {
+            options = options.filter(opt => opt.id !== id);
+            renderOptionsList();
+            drawWheel();
+        }
+
+        function addOption(name) {
+            if (!name.trim()) return;
+            const newId = Date.now().toString();
+            options.push({
+                id: newId,
+                name: name.trim(),
+                weight: 1
+            });
+            renderOptionsList();
+            drawWheel();
+        }
+
+        // 7. 物理旋轉引擎
+        function startSpin() {
+            if (isSpinning || options.length === 0) return;
+
+            sound.init();
+
+            isSpinning = true;
+            pointer.classList.add('active-pointer');
+            setButtonState(true);
+
+            spinSpeed = Math.random() * 0.25 + 0.25; 
+            lastSectionIndex = -1;
+
+            spinLoop();
+        }
+
+        function spinLoop() {
+            if (!isSpinning) return;
+
+            currentAngle += spinSpeed;
+            currentAngle = currentAngle % (Math.PI * 2);
+            spinSpeed *= friction;
+
+            drawWheel();
+            checkTickSound();
+
+            if (spinSpeed < 0.001) {
+                isSpinning = false;
+                pointer.classList.remove('active-pointer');
+                setButtonState(false);
+                cancelAnimationFrame(animationId);
+                
+                determineWinner();
+            } else {
+                animationId = requestAnimationFrame(spinLoop);
+            }
+        }
+
+        function checkTickSound() {
+            if (options.length === 0) return;
+
+            const totalWeight = options.reduce((sum, opt) => sum + opt.weight, 0);
+            const pointerAngle = (1.5 * Math.PI - currentAngle + Math.PI * 2) % (Math.PI * 2);
+            
+            let angleCount = 0;
+            let currentSection = 0;
+
+            for (let i = 0; i < options.length; i++) {
+                const angleSpan = (options[i].weight / totalWeight) * (Math.PI * 2);
+                angleCount += angleSpan;
+                if (pointerAngle <= angleCount) {
+                    currentSection = i;
+                    break;
+                }
+            }
+
+            if (currentSection !== lastSectionIndex) {
+                sound.playTick();
+                lastSectionIndex = currentSection;
+            }
+        }
+
+        function determineWinner() {
+            if (options.length === 0) return;
+
+            const totalWeight = options.reduce((sum, opt) => sum + opt.weight, 0);
+            const pointerAngle = (1.5 * Math.PI - currentAngle + Math.PI * 2) % (Math.PI * 2);
+
+            let angleCount = 0;
+            let winner = options[0];
+
+            for (let i = 0; i < options.length; i++) {
+                const angleSpan = (options[i].weight / totalWeight) * (Math.PI * 2);
+                angleCount += angleSpan;
+                if (pointerAngle <= angleCount) {
+                    winner = options[i];
+                    break;
+                }
+            }
+
+            const prob = ((winner.weight / totalWeight) * 100).toFixed(0);
+
+            sound.playSuccess();
+            triggerConfetti();
+
+            setTimeout(() => {
+                showResult(winner.name, prob, winner.weight);
+            }, 400);
+        }
+
+        function triggerConfetti() {
+            confetti({
+                particleCount: 120,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#f59e0b', '#fb923c', '#ef4444', '#34d399', '#60a5fa']
+            });
+        }
+
+        // 8. 控制按鈕狀態與視窗顯示 (Modal)
+        function setButtonState(spinning) {
+            if (spinning) {
+                spinBtn.disabled = true;
+                spinCenterBtn.disabled = true;
+                spinBtn.classList.add('opacity-70', 'cursor-not-allowed');
+                spinBtnIcon.classList.add('fa-spin');
+                spinBtn.querySelector('span').textContent = "旋轉決策中...";
+            } else {
+                spinBtn.disabled = false;
+                spinCenterBtn.disabled = false;
+                spinBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+                spinBtnIcon.classList.remove('fa-spin');
+                spinBtn.querySelector('span').textContent = "開始旋轉決定！";
+            }
+        }
+
+        function showResult(title, prob, weight) {
+            resultTitle.textContent = title;
+            resultProbability.textContent = `${prob}%`;
+            resultWeight.textContent = weight;
+
+            resultModal.classList.remove('hidden');
+            setTimeout(() => {
+                resultModal.classList.add('opacity-100');
+                resultModalContent.classList.remove('scale-90');
+                resultModalContent.classList.add('scale-100');
+            }, 10);
+        }
+
+        function hideResult() {
+            resultModal.classList.remove('opacity-100');
+            resultModal.classList.add('opacity-0');
+            resultModalContent.classList.remove('scale-100');
+            resultModalContent.classList.add('scale-90');
+            
+            setTimeout(() => {
+                resultModal.classList.add('hidden');
+            }, 300);
+        }
+
+        // 9. JSON 匯出與匯入功能實作
+        
+        // 匯出功能
+        btnExportJson.addEventListener('click', () => {
+            if (options.length === 0) {
+                alertToast('目前名單內沒有可導出的午餐選項喔！', 'warning');
+                return;
+            }
+
+            // 只導出「名稱」和「權重」，不包含亂數生成的內部 ID，保持 JSON 的簡明與可讀性
+            const exportData = options.map(opt => ({
+                name: opt.name,
+                weight: opt.weight
+            }));
+
+            const jsonString = JSON.stringify(exportData, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            // 建立虛擬 A 標籤下載
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `我的午餐名單_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            
+            alertToast('名單 JSON 檔案已匯出成功！', 'success');
+        });
+
+        // 點擊美化按鈕觸發原生 file input
+        btnImportTrigger.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        // 讀取匯入的 JSON 檔案並驗證結構
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const importedData = JSON.parse(event.target.result);
+                    
+                    // 1. 驗證最外層是否為陣列
+                    if (!Array.isArray(importedData)) {
+                        throw new Error('匯入的格式有誤，最外層必須是 [ ] 陣列格式。');
+                    }
+                    
+                    const validatedOptions = [];
+                    importedData.forEach((item, index) => {
+                        // 2. 驗證必要的 name 欄位
+                        if (!item.name || typeof item.name !== 'string') {
+                            throw new Error(`第 ${index + 1} 個項目沒有正確的「name」屬性。`);
+                        }
+                        
+                        // 3. 驗證權重 (若無則默認 1，或是防範非數字與 <= 0)
+                        let parsedWeight = 1;
+                        if (item.weight !== undefined) {
+                            parsedWeight = parseInt(item.weight);
+                            if (isNaN(parsedWeight) || parsedWeight <= 0) {
+                                throw new Error(`「${item.name}」的權重數值必須是大於 0 的整數。`);
+                            }
+                        }
+
+                        validatedOptions.push({
+                            id: (Date.now() + index).toString() + Math.random().toString(36).substr(2, 5),
+                            name: item.name.substring(0, 15), // 限制與手動輸入相同的 15 字
+                            weight: parsedWeight
+                        });
+                    });
+
+                    if (validatedOptions.length === 0) {
+                        throw new Error('檔案內沒有任何午餐項目資料。');
+                    }
+
+                    // 更新名單狀態與圓餅圖
+                    options = validatedOptions;
+                    renderOptionsList();
+                    drawWheel();
+                    
+                    alertToast(`成功匯入 ${validatedOptions.length} 個午餐項目！`, 'success');
+
+                } catch (error) {
+                    alertToast(`匯入失敗：${error.message}`, 'error');
+                } finally {
+                    // 重設，讓同一個檔案重複點選也可以觸發
+                    fileInput.value = '';
+                }
+            };
+            
+            reader.readAsText(file);
+        });
+
+        // 10. 其他基本事件監聽
+        addForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            addOption(newOptionInput.value);
+            newOptionInput.value = '';
+        });
+
+        btnResetWeights.addEventListener('click', () => {
+            if (options.length === 0) return;
+            options.forEach(opt => opt.weight = 1);
+            renderOptionsList();
+            drawWheel();
+            alertToast('已將所有項目權重重設為 1！', 'info');
+        });
+
+        spinBtn.addEventListener('click', startSpin);
+        spinCenterBtn.addEventListener('click', startSpin);
+
+        modalCloseBtn.addEventListener('click', hideResult);
+        modalRetryBtn.addEventListener('click', () => {
+            hideResult();
+            setTimeout(startSpin, 450);
+        });
+
+        // 啟動應用
+        window.onload = initApp;
+    </script>
+</body>
+</html>
