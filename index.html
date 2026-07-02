@@ -11,7 +11,7 @@
     <!-- Canvas Confetti 彩帶特效 -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght=400;500;700;900&display=swap');
         body {
             font-family: 'Noto Sans TC', sans-serif;
             background-color: #f8fafc;
@@ -44,15 +44,15 @@
 <body class="min-h-screen flex flex-col justify-between text-slate-800 relative">
 
     <!-- Toast 提示通知元件 -->
-    <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-full max-w-sm px-4"></div>
 
     <!-- 導覽列 -->
     <header class="bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-md py-4 px-6">
         <div class="max-w-7xl mx-auto flex justify-between items-center">
             <h1 class="text-2xl font-black tracking-wider flex items-center gap-2">
-                <i class="fa-solid fa-utensils"></i> 今天吃什麼？ <span class="text-xs bg-white text-orange-600 font-bold px-2 py-0.5 rounded-full">午餐決策轉盤</span>
+                <i class="fa-solid fa-utensils"></i> 今天吃什麼？ <span class="text-xs bg-white text-orange-600 font-bold px-2 py-0.5 rounded-full">雲端自動同步版</span>
             </h1>
-            <p class="text-sm opacity-90 hidden md:block">解決選擇障礙的終極神器！</p>
+            <p class="text-sm opacity-90 hidden md:block">開啟即自動同步 Google 試算表（food 分頁）</p>
         </div>
     </header>
 
@@ -60,9 +60,14 @@
     <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         <!-- 左側：控制面板 -->
-        <section class="lg:col-span-5 bg-white rounded-2xl shadow-xl p-6 border border-slate-100 flex flex-col h-[calc(100vh-180px)] min-h-[550px]">
-            <h2 class="text-xl font-bold border-b pb-3 mb-4 flex items-center gap-2 text-slate-700">
-                <i class="fa-solid fa-list-check text-orange-500"></i> 午餐候選名單
+        <section class="lg:col-span-5 bg-white rounded-2xl shadow-xl p-6 border border-slate-100 flex flex-col h-[calc(100vh-180px)] min-h-[600px]">
+            <h2 class="text-xl font-bold border-b pb-3 mb-4 flex items-center justify-between text-slate-700">
+                <span class="flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-orange-500"></i> 午餐候選名單
+                </span>
+                <button id="btn-reset-weights" class="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors">
+                    <i class="fa-solid fa-rotate-left"></i> 重設權重為 1
+                </button>
             </h2>
 
             <!-- 新增選項表單 -->
@@ -90,24 +95,53 @@
                 <!-- 這裡會由 JS 動態生成選項 -->
             </div>
 
-            <!-- JSON 儲存與匯入備份操作 -->
-            <div class="pt-4 border-t border-slate-100">
-                <div class="flex justify-between items-center mb-3">
-                    <span class="text-xs text-slate-500 font-bold flex items-center gap-1">
-                        <i class="fa-solid fa-floppy-disk text-slate-400"></i> 名單存檔管理：
-                    </span>
-                    <button id="btn-reset-weights" class="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors">
-                        <i class="fa-solid fa-rotate-left"></i> 重設所有權重為 1
+            <!-- 名單備份、儲存與 Google 試算表同步區 -->
+            <div class="pt-4 border-t border-slate-100 space-y-3">
+                
+                <!-- Google 試算表連線控制區 -->
+                <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3">
+                    <button id="toggle-sheet-settings" class="w-full flex justify-between items-center text-xs font-bold text-emerald-800 focus:outline-none">
+                        <span class="flex items-center gap-1.5">
+                            <i class="fa-solid fa-cloud text-emerald-600 text-sm"></i> Google 試算表雙向同步（分頁: food）
+                        </span>
+                        <i id="sheet-arrow-icon" class="fa-solid fa-chevron-down transition-transform duration-200"></i>
                     </button>
+                    
+                    <div id="sheet-settings-panel" class="mt-3 space-y-3">
+                        <div class="text-[11px] text-emerald-700/80 bg-white border border-emerald-100 p-2.5 rounded-lg">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i> 已預設連結至你的 Google Sheet API，網頁開啟時會自動讀取雲端資料。
+                        </div>
+                        
+                        <!-- 隱藏的 URL 輸入框（保留以便未來需要臨時修改或檢視） -->
+                        <div class="hidden">
+                            <label class="block text-[11px] text-slate-500 font-bold mb-1">Apps Script Web App URL</label>
+                            <input 
+                                type="url" 
+                                id="sheet-api-url" 
+                                class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                            >
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="btn-sheet-read" class="text-xs bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 py-2.5 px-1.5 rounded-lg font-bold flex items-center justify-center gap-1 transition-all">
+                                <i id="icon-sheet-read" class="fa-solid fa-cloud-arrow-down"></i> 手動拉取雲端
+                            </button>
+                            <button id="btn-sheet-write" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-1.5 rounded-lg font-bold flex items-center justify-center gap-1 transition-all">
+                                <i id="icon-sheet-write" class="fa-solid fa-cloud-arrow-up"></i> 儲存到試算表
+                            </button>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- 檔案備份區 -->
                 <div class="grid grid-cols-2 gap-3">
                     <!-- 匯出 JSON -->
-                    <button id="btn-export-json" class="text-xs bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 py-3 px-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-all font-bold flex items-center justify-center gap-1.5 shadow-sm">
-                        <i class="fa-solid fa-file-export text-amber-500"></i> 匯出名單 (JSON)
+                    <button id="btn-export-json" class="text-xs bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 py-2.5 px-2 rounded-xl border border-slate-200 hover:border-amber-300 transition-all font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-export text-amber-500"></i> 匯出 JSON
                     </button>
                     <!-- 匯入 JSON (觸發隱藏的 input) -->
-                    <button id="btn-import-trigger" class="text-xs bg-slate-50 hover:bg-orange-50 text-slate-600 hover:text-orange-700 py-3 px-2 rounded-xl border border-slate-200 hover:border-orange-300 transition-all font-bold flex items-center justify-center gap-1.5 shadow-sm">
-                        <i class="fa-solid fa-file-import text-orange-500"></i> 匯入名單 (JSON)
+                    <button id="btn-import-trigger" class="text-xs bg-slate-50 hover:bg-orange-50 text-slate-600 hover:text-orange-700 py-2.5 px-2 rounded-xl border border-slate-200 hover:border-orange-300 transition-all font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-import text-orange-500"></i> 匯入 JSON
                     </button>
                     <input type="file" id="import-json-file" accept=".json" class="hidden">
                 </div>
@@ -266,7 +300,10 @@
 
     <!-- 轉盤與應用程式主邏輯 -->
     <script>
-        // 1. 狀態資料定義
+        // 1. 預設 Google Apps Script API 部署網址（已寫入你的專屬 URL）
+        const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbxTrDj1Gxfz9OTvHo0n64CJxFRRdMQ2qG7wrc9oi5qTZxEPDaa6_VbUze2e_nM7j77r0g/exec";
+
+        // 系統備用選項資料 (在尚未連線成功或網絡斷線時才會顯示)
         let options = [
             { id: '1', name: '便當店', weight: 1 },
             { id: '2', name: '滷肉飯', weight: 1 },
@@ -309,30 +346,66 @@
         const btnImportTrigger = document.getElementById('btn-import-trigger');
         const fileInput = document.getElementById('import-json-file');
 
+        // Google 試算表連線元件
+        const toggleSheetSettings = document.getElementById('toggle-sheet-settings');
+        const sheetSettingsPanel = document.getElementById('sheet-settings-panel');
+        const sheetArrowIcon = document.getElementById('sheet-arrow-icon');
+        const sheetApiUrlInput = document.getElementById('sheet-api-url');
+        const btnSheetRead = document.getElementById('btn-sheet-read');
+        const btnSheetWrite = document.getElementById('btn-sheet-write');
+        const iconSheetRead = document.getElementById('icon-sheet-read');
+        const iconSheetWrite = document.getElementById('icon-sheet-write');
+
         // 3. 轉盤旋轉物理狀態
-        let currentAngle = 0; // 當前累積旋轉弧度 (以0點方向為基礎基準)
+        let currentAngle = 0; 
         let isSpinning = false;
         let spinSpeed = 0;
-        const friction = 0.985; // 減速摩擦力 (越接近 1 轉越久)
+        const friction = 0.985; 
         let animationId = null;
-        let lastSectionIndex = -1; // 用於音效碰撞偵測
+        let lastSectionIndex = -1; 
 
         // 4. 初始化與渲染
-        function initApp() {
+        async function initApp() {
+            // 從 localStorage 讀取先前儲存的 API 網址，若沒有就直接填入預設的寫入網址
+            let storedUrl = localStorage.getItem('lunch_wheel_sheet_api');
+            if (!storedUrl) {
+                storedUrl = DEFAULT_API_URL;
+                localStorage.setItem('lunch_wheel_sheet_api', DEFAULT_API_URL);
+            }
+            sheetApiUrlInput.value = storedUrl;
+
+            // 預先加載本機上次儲存的選項（如果有）作爲初始化顯示
+            const storedOptions = localStorage.getItem('lunch_wheel_options');
+            if (storedOptions) {
+                try {
+                    options = JSON.parse(storedOptions);
+                } catch(e) {
+                    console.error("無法還原本地名單快取", e);
+                }
+            }
             renderOptionsList();
             drawWheel();
-            
+
+            // 【自動同步關鍵點】：一開啟即刻向寫入的 URL 進行讀取同步
+            alertToast('正在與 Google 試算表同步「food」分頁...', 'info');
+            await syncFromSheet(storedUrl, true);
+
             // 監聽視窗大小改變
             window.addEventListener('resize', () => {
                 drawWheel();
             });
         }
 
+        // 保存目前名單狀態到本地快取，防重新整理丟失
+        function saveToLocalCache() {
+            localStorage.setItem('lunch_wheel_options', JSON.stringify(options));
+        }
+
         // 漂亮的 Toast 動態彈出提示元件
         function alertToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
-            toast.className = `px-5 py-3 rounded-2xl shadow-xl font-bold text-sm text-white transform transition-all duration-300 translate-y-[-20px] opacity-0 flex items-center gap-2 pointer-events-auto border border-white/10`;
+            toast.className = `px-5 py-3 rounded-2xl shadow-xl font-bold text-sm text-white transform transition-all duration-300 translate-y-[-20px] opacity-0 flex items-center gap-2 pointer-events-auto border border-white/10 w-full`;
             
             let bgClass = 'bg-slate-800';
             let icon = '<i class="fa-solid fa-circle-info"></i>';
@@ -348,7 +421,7 @@
             }
             
             toast.className += ` ${bgClass}`;
-            toast.innerHTML = `${icon} <span>${message}</span>`;
+            toast.innerHTML = `${icon} <span class="flex-grow break-all">${message}</span>`;
             
             container.appendChild(toast);
             
@@ -357,13 +430,13 @@
                 toast.classList.remove('translate-y-[-20px]', 'opacity-0');
             }, 10);
             
-            // 2.5 秒後消失
+            // 3.5 秒後消失
             setTimeout(() => {
                 toast.classList.add('translate-y-[-20px]', 'opacity-0');
                 setTimeout(() => {
                     toast.remove();
                 }, 300);
-            }, 2500);
+            }, 3500);
         }
 
         // 渲染左側名單
@@ -413,17 +486,16 @@
             });
         }
 
-        // 5. 繪製圓餅圖轉盤 (繪製核心)
+        // 5. 繪製圓餅圖轉盤
         function drawWheel() {
             const size = canvas.width;
             const cx = size / 2;
             const cy = size / 2;
-            const radius = size / 2 - 16; // 留白給邊框和陰影
+            const radius = size / 2 - 16; 
 
             ctx.clearRect(0, 0, size, size);
 
             if (options.length === 0) {
-                // 如果沒有資料，畫一個預設的灰色空圓
                 ctx.beginPath();
                 ctx.arc(cx, cy, radius, 0, Math.PI * 2);
                 ctx.fillStyle = '#e2e8f0';
@@ -447,7 +519,6 @@
                 const angleSpan = (opt.weight / totalWeight) * (Math.PI * 2);
                 const endAngle = startAngle + angleSpan;
 
-                // 2) 繪製扇形
                 ctx.beginPath();
                 ctx.moveTo(cx, cy);
                 ctx.arc(cx, cy, radius, startAngle, endAngle);
@@ -460,7 +531,6 @@
                 ctx.strokeStyle = '#ffffff';
                 ctx.stroke();
 
-                // 3) 繪製文字 (將文字放在扇形中間)
                 ctx.save();
                 const textAngle = startAngle + (angleSpan / 2);
                 ctx.translate(cx, cy);
@@ -487,14 +557,12 @@
                 startAngle = endAngle;
             });
 
-            // 4) 繪製轉盤外框裝飾
             ctx.beginPath();
             ctx.arc(cx, cy, radius, 0, Math.PI * 2);
             ctx.lineWidth = 6;
             ctx.strokeStyle = '#1e293b'; 
             ctx.stroke();
 
-            // 5) 繪製外框的裝飾圓點
             for (let d = 0; d < 360; d += 30) {
                 const dotRad = (d * Math.PI) / 180;
                 const dotX = cx + Math.cos(dotRad) * (radius - 4);
@@ -514,6 +582,7 @@
                 item.weight = Math.max(1, item.weight + change);
                 renderOptionsList();
                 drawWheel();
+                saveToLocalCache();
             }
         }
 
@@ -521,6 +590,7 @@
             options = options.filter(opt => opt.id !== id);
             renderOptionsList();
             drawWheel();
+            saveToLocalCache();
         }
 
         function addOption(name) {
@@ -533,6 +603,7 @@
             });
             renderOptionsList();
             drawWheel();
+            saveToLocalCache();
         }
 
         // 7. 物理旋轉引擎
@@ -675,16 +746,13 @@
             }, 300);
         }
 
-        // 9. JSON 匯出與匯入功能實作
-        
-        // 匯出功能
+        // 9. JSON 匯出與匯入功能
         btnExportJson.addEventListener('click', () => {
             if (options.length === 0) {
                 alertToast('目前名單內沒有可導出的午餐選項喔！', 'warning');
                 return;
             }
 
-            // 只導出「名稱」和「權重」，不包含亂數生成的內部 ID，保持 JSON 的簡明與可讀性
             const exportData = options.map(opt => ({
                 name: opt.name,
                 weight: opt.weight
@@ -694,7 +762,6 @@
             const blob = new Blob([jsonString], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             
-            // 建立虛擬 A 標籤下載
             const link = document.createElement('a');
             link.href = url;
             link.download = `我的午餐名單_${new Date().toISOString().slice(0, 10)}.json`;
@@ -706,12 +773,10 @@
             alertToast('名單 JSON 檔案已匯出成功！', 'success');
         });
 
-        // 點擊美化按鈕觸發原生 file input
         btnImportTrigger.addEventListener('click', () => {
             fileInput.click();
         });
 
-        // 讀取匯入的 JSON 檔案並驗證結構
         fileInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
@@ -721,57 +786,185 @@
                 try {
                     const importedData = JSON.parse(event.target.result);
                     
-                    // 1. 驗證最外層是否為陣列
                     if (!Array.isArray(importedData)) {
-                        throw new Error('匯入的格式有誤，最外層必須是 [ ] 陣列格式。');
+                        throw new Error('格式錯誤，最外層必須是陣列 [ ]。');
                     }
                     
-                    const validatedOptions = [];
-                    importedData.forEach((item, index) => {
-                        // 2. 驗證必要的 name 欄位
-                        if (!item.name || typeof item.name !== 'string') {
-                            throw new Error(`第 ${index + 1} 個項目沒有正確的「name」屬性。`);
-                        }
-                        
-                        // 3. 驗證權重 (若無則默認 1，或是防範非數字與 <= 0)
-                        let parsedWeight = 1;
-                        if (item.weight !== undefined) {
-                            parsedWeight = parseInt(item.weight);
-                            if (isNaN(parsedWeight) || parsedWeight <= 0) {
-                                throw new Error(`「${item.name}」的權重數值必須是大於 0 的整數。`);
-                            }
-                        }
+                    const validated = parseAndValidateData(importedData);
 
-                        validatedOptions.push({
-                            id: (Date.now() + index).toString() + Math.random().toString(36).substr(2, 5),
-                            name: item.name.substring(0, 15), // 限制與手動輸入相同的 15 字
-                            weight: parsedWeight
-                        });
-                    });
-
-                    if (validatedOptions.length === 0) {
-                        throw new Error('檔案內沒有任何午餐項目資料。');
-                    }
-
-                    // 更新名單狀態與圓餅圖
-                    options = validatedOptions;
+                    options = validated;
                     renderOptionsList();
                     drawWheel();
+                    saveToLocalCache();
                     
-                    alertToast(`成功匯入 ${validatedOptions.length} 個午餐項目！`, 'success');
-
+                    alertToast(`成功從 JSON 匯入 ${validated.length} 個項目！`, 'success');
                 } catch (error) {
                     alertToast(`匯入失敗：${error.message}`, 'error');
                 } finally {
-                    // 重設，讓同一個檔案重複點選也可以觸發
                     fileInput.value = '';
                 }
             };
-            
             reader.readAsText(file);
         });
 
-        // 10. 其他基本事件監聽
+        // 通用的名單解析與合法性檢查工具
+        function parseAndValidateData(rawArray) {
+            const tempOptions = [];
+            rawArray.forEach((item, index) => {
+                if (!item.name || typeof item.name !== 'string') {
+                    throw new Error(`第 ${index + 1} 個項目沒有「name」文字屬性。`);
+                }
+                
+                let parsedWeight = 1;
+                if (item.weight !== undefined) {
+                    parsedWeight = parseInt(item.weight);
+                    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+                        throw new Error(`「${item.name}」的權重數值必須是大於 0 的整數。`);
+                    }
+                }
+
+                tempOptions.push({
+                    id: (Date.now() + index).toString() + Math.random().toString(36).substr(2, 5),
+                    name: item.name.substring(0, 15),
+                    weight: parsedWeight
+                });
+            });
+
+            if (tempOptions.length === 0) {
+                throw new Error('匯入資料沒有任何有效的項目。');
+            }
+            return tempOptions;
+        }
+
+        // 10. Google 試算表雙向同步核心邏輯
+
+        // 展開/收合設定面板
+        toggleSheetSettings.addEventListener('click', () => {
+            const isHidden = sheetSettingsPanel.classList.contains('hidden');
+            if (isHidden) {
+                sheetSettingsPanel.classList.remove('hidden');
+                sheetArrowIcon.classList.add('rotate-180');
+            } else {
+                sheetSettingsPanel.classList.add('hidden');
+                sheetArrowIcon.classList.remove('rotate-180');
+            }
+        });
+
+        // 取出與驗證 API 網址
+        function getSheetApiUrl() {
+            const url = sheetApiUrlInput.value.trim();
+            if (!url) {
+                alertToast('未偵測到同步 URL 位置，已自動恢復使用預設 API 網址！', 'warning');
+                sheetApiUrlInput.value = DEFAULT_API_URL;
+                return DEFAULT_API_URL;
+            }
+            return url;
+        }
+
+        // 從試算表讀取同步邏輯
+        async function syncFromSheet(apiUrl, isAutoLoad = false) {
+            btnSheetRead.disabled = true;
+            btnSheetWrite.disabled = true;
+            iconSheetRead.className = "fa-solid fa-spinner fa-spin";
+            btnSheetRead.classList.add('opacity-70');
+
+            try {
+                const response = await fetch(`${apiUrl}?action=read`);
+                if (!response.ok) {
+                    throw new Error(`HTTP 狀態碼: ${response.status}`);
+                }
+                const resData = await response.json();
+
+                if (resData.status === 'success') {
+                    if (!resData.data || resData.data.length === 0) {
+                        if (isAutoLoad) {
+                            alertToast('雲端分頁「food」為空。已爲你載入本機預設項目！', 'info');
+                        } else {
+                            alertToast('同步失敗：試算表中「food」分頁沒有任何資料。', 'warning');
+                        }
+                    } else {
+                        const validated = parseAndValidateData(resData.data);
+                        options = validated;
+                        renderOptionsList();
+                        drawWheel();
+                        saveToLocalCache();
+                        if (isAutoLoad) {
+                            alertToast(`已自動與雲端同步！成功載入 ${validated.length} 筆午餐選項。`, 'success');
+                        } else {
+                            alertToast(`同步拉取成功！已加載 ${validated.length} 筆午餐選項。`, 'success');
+                        }
+                    }
+                } else {
+                    throw new Error(resData.message || '未知錯誤');
+                }
+            } catch (err) {
+                console.error("試算表讀取發生問題", err);
+                if (isAutoLoad) {
+                    alertToast(`無法取得雲端試算表（${err.message}），已載入上次本機快取名單。`, 'warning');
+                } else {
+                    alertToast(`拉取雲端失敗：${err.message}，請檢查網路連線。`, 'error');
+                }
+            } finally {
+                btnSheetRead.disabled = false;
+                btnSheetWrite.disabled = false;
+                iconSheetRead.className = "fa-solid fa-cloud-arrow-down";
+                btnSheetRead.classList.remove('opacity-70');
+            }
+        }
+
+        // 綁定手動點選「拉取雲端」
+        btnSheetRead.addEventListener('click', async () => {
+            const apiUrl = getSheetApiUrl();
+            if (apiUrl) {
+                await syncFromSheet(apiUrl, false);
+            }
+        });
+
+        // 綁定手動更新「儲存到試算表」
+        btnSheetWrite.addEventListener('click', async () => {
+            const apiUrl = getSheetApiUrl();
+            if (!apiUrl) return;
+
+            if (options.length === 0) {
+                alertToast('名單是空的，沒有能儲存的項目喔！', 'warning');
+                return;
+            }
+
+            btnSheetRead.disabled = true;
+            btnSheetWrite.disabled = true;
+            iconSheetWrite.className = "fa-solid fa-spinner fa-spin";
+            btnSheetWrite.classList.add('opacity-70');
+
+            try {
+                const cleanData = options.map(opt => ({
+                    name: opt.name,
+                    weight: opt.weight
+                }));
+                const dataEncoded = encodeURIComponent(JSON.stringify(cleanData));
+
+                const response = await fetch(`${apiUrl}?action=write&data=${dataEncoded}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP 錯誤狀態碼: ${response.status}`);
+                }
+                const resData = await response.json();
+
+                if (resData.status === 'success') {
+                    alertToast('手動儲存成功！已將最新名單更新到試算表「food」分頁。', 'success');
+                } else {
+                    throw new Error(resData.message || '未知錯誤');
+                }
+            } catch (err) {
+                console.error("試算表儲存失敗", err);
+                alertToast(`儲存失敗：${err.message}`, 'error');
+            } finally {
+                btnSheetRead.disabled = false;
+                btnSheetWrite.disabled = false;
+                iconSheetWrite.className = "fa-solid fa-cloud-arrow-up";
+                btnSheetWrite.classList.remove('opacity-70');
+            }
+        });
+
+        // 11. 其他基本事件監聽
         addForm.addEventListener('submit', (e) => {
             e.preventDefault();
             addOption(newOptionInput.value);
@@ -783,6 +976,7 @@
             options.forEach(opt => opt.weight = 1);
             renderOptionsList();
             drawWheel();
+            saveToLocalCache();
             alertToast('已將所有項目權重重設為 1！', 'info');
         });
 
